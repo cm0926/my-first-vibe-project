@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>이메일 주소 추출기</title>
+  <style>
+    body {
+      margin: 0;
+      background: #fff;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans KR", Arial, sans-serif;
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+    }
+    .wrap {
+      width: min(860px, 92vw);
+      text-align: center;
+    }
+    textarea {
+      width: 100%;
+      height: 180px;
+      padding: 12px;
+      box-sizing: border-box;
+      resize: vertical;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      align-items: center;
+      margin: 12px 0;
+      flex-wrap: wrap;
+    }
+    button {
+      padding: 10px 14px;
+      cursor: pointer;
+    }
+    .result {
+      text-align: left;
+      width: 100%;
+      border: 1px solid #ddd;
+      padding: 12px;
+      box-sizing: border-box;
+      min-height: 70px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 0;
+      border-bottom: 1px dashed #eee;
+    }
+    .item:last-child { border-bottom: 0; }
+    .email {
+      overflow-wrap: anywhere;
+      flex: 1;
+    }
+    .hint {
+      font-size: 12px;
+      color: #666;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h2>이메일 주소만 추출</h2>
+
+    <textarea id="input" placeholder="여기에 텍스트를 붙여넣으세요..."></textarea>
+
+    <div class="row">
+      <button id="extractBtn">추출하기</button>
+      <button id="copyAllBtn">전체 복사</button>
+      <button id="clearBtn">초기화</button>
+    </div>
+
+    <div id="result" class="result" aria-live="polite"></div>
+    <div class="hint">※ 결과는 중복 제거 후 표시됩니다.</div>
+  </div>
+
+  <script>
+    const $ = (sel) => document.querySelector(sel);
+
+    const inputEl = $("#input");
+    const resultEl = $("#result");
+    const extractBtn = $("#extractBtn");
+    const copyAllBtn = $("#copyAllBtn");
+    const clearBtn = $("#clearBtn");
+
+    // 실사용에 무난한 이메일 정규식(완전 RFC 준수는 아님)
+    const EMAIL_RE = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
+
+    function extractEmails(text) {
+      const matches = text.match(EMAIL_RE) || [];
+      // 중복 제거(대소문자 무시)
+      const map = new Map();
+      for (const m of matches) {
+        const key = m.toLowerCase();
+        if (!map.has(key)) map.set(key, m);
+      }
+      return [...map.values()];
+    }
+
+    async function copyText(text, fallbackElForSelection) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // fallback: 임시 selection 방식
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        return ok;
+      }
+    }
+
+    function render(emails) {
+      if (!emails.length) {
+        resultEl.innerHTML = "추출된 이메일 주소가 없습니다.";
+        return;
+      }
+
+      resultEl.innerHTML = "";
+      for (const email of emails) {
+        const row = document.createElement("div");
+        row.className = "item";
+
+        const emailSpan = document.createElement("div");
+        emailSpan.className = "email";
+        emailSpan.textContent = email;
+
+        const btn = document.createElement("button");
+        btn.textContent = "복사하기";
+        btn.addEventListener("click", async () => {
+          const ok = await copyText(email);
+          btn.textContent = ok ? "복사됨!" : "복사 실패";
+          setTimeout(() => (btn.textContent = "복사하기"), 900);
+        });
+
+        row.appendChild(emailSpan);
+        row.appendChild(btn);
+        resultEl.appendChild(row);
+      }
+    }
+
+    function runExtract() {
+      const text = inputEl.value || "";
+      const emails = extractEmails(text);
+      render(emails);
+    }
+
+    extractBtn.addEventListener("click", runExtract);
+    inputEl.addEventListener("input", () => {
+      // 입력 시 자동 갱신 원하면 아래 주석 해제
+      // runExtract();
+    });
+
+    copyAllBtn.addEventListener("click", async () => {
+      const text = inputEl.value || "";
+      const emails = extractEmails(text);
+      const joined = emails.join("\n");
+      const ok = await copyText(joined);
+      copyAllBtn.textContent = ok ? "전체 복사됨!" : "전체 복사 실패";
+      setTimeout(() => (copyAllBtn.textContent = "전체 복사"), 900);
+    });
+
+    clearBtn.addEventListener("click", () => {
+      inputEl.value = "";
+      resultEl.textContent = "";
+      inputEl.focus();
+    });
+  </script>
+</body>
+</html>
